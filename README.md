@@ -1,5 +1,9 @@
 # HasData Agent Skills
 
+The skills use the [HasData APIs](https://hasdata.com/apis/?utm_source=github&utm_medium=syndication&utm_campaign=agent-skills).
+
+[Get an API key](https://app.hasdata.com/sign-up?utm_source=github&utm_medium=syndication&utm_campaign=agent-skills) | [API documentation](https://docs.hasdata.com/introduction?utm_source=github&utm_medium=syndication&utm_campaign=agent-skills)
+
 A collection of [agent skills](https://agentskills.io/) for working with [HasData](https://hasdata.com) — a cloud platform for extracting public web data via SERP APIs, pre-parsed Scraper APIs (Amazon, Zillow, Maps, Indeed, Instagram, YouTube, Booking, …), and async Scraper Jobs (recursive crawling, contact enrichment, SEC filings).
 
 These skills teach AI coding agents — Claude Code, Cursor, Codex, Gemini CLI, and any tool that loads `SKILL.md` files — how to call HasData from real code without guessing endpoints, parameter shapes, or response schemas.
