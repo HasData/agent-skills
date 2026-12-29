@@ -64,7 +64,7 @@ def reviews(place_id=None, data_id=None, sort_by="newestFirst", token=None):
 | Param | Notes |
 |---|---|
 | `placeId` / `dataId` | Pass one. `dataId` is the hex pair from Maps results. |
-| `sortBy` | `newestFirst`, `highestRating`, `lowestRating`, `mostRelevant`. |
+| `sortBy` | `mostRelevant`, `newestFirst`, `ratingHigh`, `ratingLow`. |
 | `topicId` | Filter by review topic. |
 | `nextPageToken` | Cursor pagination. |
 
@@ -119,7 +119,7 @@ for biz in maps_results.get("localResults", []):
         "name":    biz["title"],
         "phone":   biz.get("phone"),
         "website": site,
-        "emails":  page.get("extractedEmails") or [],
+        "emails":  page.get("emails") or [],
     })
 ```
 

@@ -128,7 +128,7 @@ Reduces response size 60–90% on noisy pages.
 
 ## Response shape
 
-The wrapper is JSON **only when** the response is JSON-wrapped — i.e. multiple `outputFormat` values, or a single value that includes `"json"`. With a single non-JSON format the response body is the raw content (`text/markdown`, `text/html`, `text/plain`).
+The wrapper is JSON **only when** the response is JSON-wrapped — i.e. multiple `outputFormat` values, or a single value that includes `"json"`. With a single non-JSON format the response body is the raw content. Markdown and text use `text/plain`. HTML uses `text/html`.
 
 ```json
 {
@@ -138,10 +138,10 @@ The wrapper is JSON **only when** the response is JSON-wrapped — i.e. multiple
   "content": "<!DOCTYPE html>...",     // outputFormat: html
   "markdown": "# Title\n...",           // outputFormat: markdown
   "text":     "Title\n...",
-  "extractRules":    { ... },           // present iff sent
-  "aiExtractRules":  { ... },           // present iff sent
-  "extractedEmails": [ ... ],           // iff extractEmails: true
-  "extractedLinks":  [ ... ]            // iff extractLinks: true
+  "extractedData":   { ... },           // present iff extractRules sent
+  "aiResponse":      { ... },           // present iff aiExtractRules sent
+  "emails":          [ ... ],           // iff extractEmails: true
+  "links":           [ ... ]            // iff extractLinks: true
 }
 ```
 

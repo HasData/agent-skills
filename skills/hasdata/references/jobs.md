@@ -36,17 +36,17 @@ resp = requests.get(
 | `domain` | Country site — `www.indeed.com`, `uk.indeed.com`, `de.indeed.com`. |
 | `start` | Offset, **steps of 10**. |
 
-Response: `jobs` array with `title`, `company`, `location`, `salary`, `description`, `postedAt`, `link`, `jobKey`. Salary is free-form string — parse with regex.
+Response: `jobs` array with `title`, `company`, `location`, `salary` (`{min, max, type, currency}` when present), `description`, `date`, `isoDate`, `url`, `jobKey`.
 
 ## Indeed Job
 
-Pass `jobKey` from listing → returns full description, requirements, benefits, company URL.
+Pass `url` from listing → returns `job` with full `description`, `descriptionHtml`, `details`, `benefits`, `salary`.
 
 ## Glassdoor Listing & Job
 
 ```python
 params = {"keyword": "software engineer", "location": "New York, NY", "sort": "recent"}
-# pagination: pass back nextPageToken
+# Pass pagination.otherPages["2"] as nextPageToken for page 2.
 ```
 
 | Param | Notes |
@@ -69,9 +69,15 @@ def salary_band(role, location):
         headers={"x-api-key": API_KEY},
         params={"keyword": role, "location": location}, timeout=300,
     ).json()
-    nums = [int(m.replace(",", ""))
-            for j in page.get("jobs", [])
-            for m in re.findall(r"\$([\d,]+)", j.get("salary") or "")]
+    nums = []
+    for j in page.get("jobs", []):
+        s = j.get("salary")
+        if isinstance(s, dict):
+            for k in ("min", "max"):
+                if isinstance(s.get(k), (int, float)):
+                    nums.append(s[k])
+        elif isinstance(s, str):
+            nums.extend(int(m.replace(",", "")) for m in re.findall(r"\$([\d,]+)", s))
     if not nums: return None
     return {"n": len(nums), "median": statistics.median(nums)}
 ```
@@ -94,18 +100,28 @@ Run weekly; sustained increases often precede earnings/PR signals.
 for p in range(10):
     page = indeed_listing(kw, loc, start=p * 10)
 
-# Glassdoor: cursor token
+# Glassdoor: cursor token from pagination.otherPages
 out, token = [], None
 while True:
-    page = glassdoor_listing(kw, loc, next_token=token)
+    params = {"keyword": kw, "location": loc, "sort": "recent"}
+    if token:
+        params["nextPageToken"] = token
+    page = requests.get(
+        "https://api.hasdata.com/scrape/glassdoor/listing",
+        headers={"x-api-key": API_KEY},
+        params=params,
+        timeout=300,
+    ).json()
     out.extend(page.get("jobs", []))
-    token = page.get("nextPageToken")
+    pagination = page.get("pagination") or {}
+    next_page = str(int(pagination.get("currentPage", 1)) + 1)
+    token = (pagination.get("otherPages") or {}).get(next_page)
     if not token: break
 ```
 
 ## Gotchas
 
-- **Salary is free-form string.** Always regex-parse.
+- **Salary on Indeed is a `{min, max, type, currency}` object when present.** Guard for missing values.
 - **Indeed = numeric start (10), Glassdoor = token.** Don't mix.
 - **`domain` matters for non-US.** `uk.indeed.com`, `ca.indeed.com`, etc.
 - **Prefer the API + pagination for bulk.** Reach for the matching Scraper Job only when you want webhook-driven fan-out across many keyword × location pairs without managing the polling loop yourself.

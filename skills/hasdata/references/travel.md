@@ -41,8 +41,8 @@ def airbnb_all(location, check_in, check_out):
     while True:
         page = airbnb_search(location, check_in, check_out,
                              **({"nextPageToken": token} if token else {}))
-        out.extend(page.get("listings", []))
-        token = page.get("nextPageToken")
+        out.extend(page.get("properties", []))
+        token = page.get("pagination", {}).get("nextPageToken")
         if not token:
             return out
 ```
@@ -75,7 +75,7 @@ def booking_search(keyword, check_in, check_out, *, adults=2, children=0,
         **filters,
     }
     if children and children_ages:
-        params["childrenAgesJson"] = json.dumps(children_ages)
+        params["childrenAges"] = ",".join(str(a) for a in children_ages)
     return requests.get(
         "https://api.hasdata.com/scrape/booking/search",
         headers={"x-api-key": API_KEY},
@@ -88,8 +88,8 @@ def booking_search(keyword, check_in, check_out, *, adults=2, children=0,
 | `keyword` | **Required.** City, neighborhood, or property name. |
 | `checkInDate` / `checkOutDate` | **Required.** `YYYY-MM-DD`. |
 | `adults`, `children`, `rooms` | **Required.** Pass `children=0` explicitly when none. |
-| `childrenAgesJson` | Required iff `children > 0` — JSON array of ages (0–17), one per child. |
-| `price[min]` / `price[max]` | `>= 10` / `>= 20`. Bracketed — `requests`/`axios` serialize nested dicts as `price[min]=…`. |
+| `childrenAges` | Required iff `children > 0` — comma-separated list of ages (0–17), one per child (e.g. `"5,7"`). |
+| `price[min]` / `price[max]` | `>= 10` / `>= 20`. With `requests`, pass literal bracketed keys, e.g. `params={"price[min]": 50, "price[max]": 250}`. |
 | `rating[]`, `reviewScore[]`, `propertyType[]`, `facilities[]`, `meals[]`, `bedPreference[]`, `roomFacilities[]`, `propertyAccessibility[]`, `roomAccessibility[]`, `distanceFromCenter[]`, `travelGroup[]`, `onlinePayment[]`, `reservationPolicy[]` | Multi-value filters (OR). |
 | `bedrooms`, `bathrooms` | Minimum count. |
 | `sort` | `ourTopPicks`, `homesAndApartmentsFirst`, `priceLowestFirst`, `priceHighestFirst`, `bestReviewedAndLowestPrice`, `ratingHighToLow`, `ratingLowToHigh`, `ratingAndPrice`, `distanceFromDowntown`, `topReviewed`. |
@@ -97,7 +97,7 @@ def booking_search(keyword, check_in, check_out, *, adults=2, children=0,
 | `currency` | ISO code or `hotelCurrency` to keep native. |
 | `language` | UI locale. |
 
-Top-level response (verified live): `requestMetadata`, `searchInformation`, `pagination`, `results`. Per-result keys: `hotelId`, `roomId`, `title`, `url`, `location`, `rating`, `reviews`, `price` (object with `total` / `nightly` / `currency`), `room`, `beds`, `bedTypes`, `policies`, `photo`.
+Top-level response (verified live): `requestMetadata`, `searchInformation`, `pagination`, `results`. Per-result keys: `hotelId`, `roomId`, `title`, `url`, `location`, `rating`, `reviews`, `price` (object with `pricePerStayParsed` / `excludedChargesParsed` / `currency`), `room`, `beds`, `bedTypes`, `policies`, `photo`.
 
 ## Booking Place
 
@@ -107,8 +107,8 @@ resp = requests.get(
     headers={"x-api-key": API_KEY},
     params={
         "url":           "https://www.booking.com/hotel/fr/le-bristol-paris.html",
-        "checkInDate":   "2026-07-10",
-        "checkOutDate":  "2026-07-13",
+        "checkInDate":   "2027-07-10",
+        "checkOutDate":  "2027-07-13",
         "adults":         2,
         "children":       0,
         "rooms":          1,
@@ -117,7 +117,7 @@ resp = requests.get(
 ).json()
 ```
 
-`url` must be `booking.com` / `www.booking.com`. The remaining stay/guest parameters share the same rules as `booking-search` (including `childrenAgesJson` when `children > 0`).
+`url` must be `booking.com` / `www.booking.com`. The remaining stay/guest parameters share the same rules as `booking-search` (including `childrenAges` when `children > 0`).
 
 Response top-level keys: `requestMetadata`, `overview`, `bookingDetails`, `rooms`, `facilities`, `houseRules`, `ratings`, `reviews`, `restaurants`, `breadcrumbs`, `questionsAndAnswers`.
 
@@ -133,8 +133,8 @@ resp = requests.get(
     params={
         "departureId":  "JFK",
         "arrivalId":    "LAX",
-        "outboundDate": "2026-06-15",
-        "returnDate":   "2026-06-22",     # omit for one-way
+        "outboundDate": "2027-06-15",
+        "returnDate":   "2027-06-22",     # omit for one-way
         "currency":     "USD",
     },
     timeout=300,
@@ -157,19 +157,35 @@ resp = requests.get(
 ### STR yield estimate
 
 ```python
-rentals = airbnb_search(area, ci, co).get("listings", [])           # Airbnb → "listings"
-# pair with /scrape/zillow/listing (see real-estate.md) for purchase price
-night   = sum(r.get("price", 0) for r in rentals) / max(len(rentals), 1)
+import re
+
+def airbnb_total(prop):
+    p = prop.get("price") or {}
+    raw = p.get("discountedPrice") or p.get("originalPrice") or ""
+    m = re.search(r"[\d,]+(?:\.\d+)?", str(raw))
+    return float(m.group(0).replace(",", "")) if m else None
+
+rentals = airbnb_search(area, ci, co).get("properties", [])         # Airbnb → "properties"
+totals  = [t for r in rentals if (t := airbnb_total(r)) is not None]
+avg_stay = sum(totals) / max(len(totals), 1)
 ```
 
 ### Hotel-vs-rental price diff
 
 ```python
+from statistics import median as _median
+
+def median(xs):
+    return _median(xs) if xs else None
+
+def stay_prices(page):
+    return [p for r in page.get("results", [])
+            if isinstance(p := (r.get("price") or {}).get("pricePerStayParsed"), (int, float))]
+
 b = booking_search(city, ci, co, adults=2, children=0, rooms=1, sort="priceLowestFirst")
 a = airbnb_search(city, ci, co, adults=2)
-def median(xs): xs = sorted(xs); return xs[len(xs)//2] if xs else None
-median_hotel = median([r["price"]["nightly"] for r in b.get("results", []) if r.get("price")])
-median_str   = median([r["price"]            for r in a.get("listings", []) if r.get("price")])
+median_hotel = median(stay_prices(b))  # excludes separately listed taxes/fees
+median_str   = median([t for r in a.get("properties", []) if (t := airbnb_total(r)) is not None])
 ```
 
 ### Full trip cost
@@ -182,20 +198,25 @@ flight = requests.get(
             "outboundDate": dep, "returnDate": ret, "currency": "USD"},
     timeout=300,
 ).json()
-cheapest_flight = min((f["price"] for f in flight.get("best_flights", [])), default=None)
+cheapest_flight = min(
+    (f["price"] for key in ("bestFlights", "otherFlights", "allFlights")
+     for f in flight.get(key, []) if isinstance(f.get("price"), (int, float))),
+    default=None,
+)
 
-stay = booking_search(city, dep, ret, adults=2, children=0, rooms=1, sort="priceLowestFirst")
-cheapest_stay = stay.get("results", [{}])[0].get("price", {}).get("total")
+stay = booking_search(city, dep, ret, adults=2, children=0, rooms=1,
+                      sort="priceLowestFirst", currency="USD")
+cheapest_stay = min(stay_prices(stay), default=None)  # excludes separately listed taxes/fees
 
-total = (cheapest_flight or 0) + (cheapest_stay or 0)
+total = None if cheapest_flight is None or cheapest_stay is None else cheapest_flight + cheapest_stay
 ```
 
 ## Gotchas
 
 - **Airbnb requires `checkIn`** and uses **token** pagination — store `nextPageToken`, not page numbers.
 - **Airbnb property endpoints take URLs**, not IDs.
-- **Booking requires `children` even when zero.** Pass `children=0`. When `children > 0`, also pass `childrenAgesJson` with exactly that many ages.
-- **Booking `price[min]` / `price[max]`** are bracketed — use a nested dict with `requests`/`axios`.
+- **Booking requires `children` even when zero.** Pass `children=0`. When `children > 0`, also pass `childrenAges` with exactly that many comma-separated ages.
+- **Booking `price[min]` / `price[max]`** — with `requests`, pass literal bracketed keys, e.g. `params={"price[min]": 50, "price[max]": 250}` (not a nested dict).
 - **Booking `rooms[i].variants[]` is where prices live** — the parent `rooms[i]` describes the floor-plan, variants are the buyable rates with `priceBreakdown` / `cancellationPolicy` / `mealPlan`.
 - **`bookingDetails` carries the resolved stay context** the response was priced for — echo it back when persisting results so future comparisons use the same dates / occupancy.
 - **Google Flights uses IATA codes**, not city names. `JFK` not `New York`.

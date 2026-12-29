@@ -2,7 +2,7 @@
 
 Subcommand: `web-scraping` (10 credits/call). Single endpoint for arbitrary URL scraping with JS rendering, proxies, AI extraction, screenshots, markdown conversion.
 
-> **`web-scraping` is the last resort, not the default.** Before reaching for it, ask: would `google-serp` (or `google-news` / `google-shopping` / `google-maps`) already have the field I need? Google's `.knowledge_graph`, `.organic_results[].snippet`, `.local_results[]` carry pre-extracted facts that bypass anti-bot, JS rendering, and selector-maintenance overhead. Only invoke `web-scraping` when:
+> **`web-scraping` is the last resort, not the default.** Before reaching for it, ask: would `google-serp` (or `google-news` / `google-shopping` / `google-maps`) already have the field I need? Google's `.knowledgeGraph`, `.organicResults[].snippet`, `.localResults.places[]` carry pre-extracted facts that bypass anti-bot, JS rendering, and selector-maintenance overhead. Only invoke `web-scraping` when:
 >
 > - the user gave you a specific URL to read, OR
 > - SERP came up short for a specific field, OR
@@ -21,13 +21,15 @@ hasdata web-scraping --url "URL" [flags] --raw | jq .
 ## Output formats
 
 - `--output-format html|text|markdown|json` (repeatable)
-  - One format → that format directly (e.g. `--output-format markdown` returns markdown text under `.markdown`)
-  - Multiple → JSON response with one key per format
-  - `--output-format json` combined with others → wraps everything in JSON
+  - One non-JSON format → raw content directly (e.g. `--output-format markdown` returns plain markdown text, not JSON)
+  - Multiple formats (or paired with `json`) → JSON response with one key per format (`.markdown`, `.content` for html, `.text`, plus `.extractedData`, `.aiResponse`, `.emails`, `.links` when requested)
 
 ```bash
-# LLM-friendly markdown for prompt context
-hasdata web-scraping --url "$URL" --output-format markdown --raw | jq -r .markdown
+# LLM-friendly raw markdown for prompt context
+hasdata web-scraping --url "$URL" --output-format markdown --raw
+
+# Or JSON-wrapped markdown alongside metadata
+hasdata web-scraping --url "$URL" --output-format markdown --output-format json --raw | jq -r .markdown
 ```
 
 ## Proxy & rendering
@@ -126,20 +128,20 @@ hasdata web-scraping --url "$URL" \
   --output-format markdown \
   --include-only-tags "article,main" \
   --exclude-tags script --exclude-tags style --exclude-tags nav \
-  --raw | jq -r .markdown
+  --raw
 ```
 
 ## URL blocklist
 
 ```bash
---block-urls-json '["**.googletagmanager.com/**","**.doubleclick.net/**"]'
+--block-urls "**.googletagmanager.com/**" --block-urls "**.doubleclick.net/**"
 ```
 
 Glob patterns block specific subresource URLs from loading.
 
-## Saving binary output
+## Saving output
 
-The `web-scraping` response is JSON, but if `--output-format` is set to a single non-JSON format, the wrapped result is still JSON. Use `jq -r .markdown > file.md` to extract text. For screenshots specifically, the response contains a screenshot URL — fetch it separately with `curl`.
+When `--output-format` is set to a single non-JSON format (`markdown`, `html`, `text`), the response body is raw text and can be redirected straight to a file (`hasdata web-scraping --url "$URL" --output-format markdown --raw > file.md`). When multiple formats (or `json`) are requested, the response is JSON (`jq -r .markdown > file.md`). For screenshots specifically, the JSON response contains a screenshot URL — fetch it separately with `curl`.
 
 ## Non-obvious use cases
 
@@ -164,13 +166,13 @@ The `web-scraping` response is JSON, but if `--output-format` is set to a single
 # Full-page markdown for RAG
 hasdata web-scraping --url "$URL" \
   --output-format markdown --no-screenshot --no-block-resources \
-  --raw | jq -r .markdown >> corpus.md
+  --raw >> corpus.md
 
 # JS-heavy SPA: wait + scroll
 hasdata web-scraping --url "$URL" \
   --js-scenario-json '[{"wait":2000},{"scrollY":2000},{"wait":1500}]' \
   --wait-for ".item" \
-  --output-format html --raw | jq -r .html
+  --output-format html --raw
 
 # Extract structured data from an arbitrary page
 hasdata web-scraping --url "$URL" \
