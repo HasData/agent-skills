@@ -4,6 +4,10 @@ A collection of [agent skills](https://agentskills.io/) for working with [HasDat
 
 These skills teach AI coding agents — Claude Code, Cursor, Codex, Gemini CLI, and any tool that loads `SKILL.md` files — how to call HasData from real code without guessing endpoints, parameter shapes, or response schemas.
 
+HasData is a web scraping API for high-volume structured data, with [ready APIs for more than 30 sources](https://hasdata.com/apis/?utm_source=github&utm_medium=syndication&utm_campaign=agent-skills&utm_content=readme-link) under one key. Both skills show your agent how to call those APIs with your own API key.
+
+[Get an API key](https://app.hasdata.com/sign-up?utm_source=github&utm_medium=syndication&utm_campaign=agent-skills&utm_content=readme-link) · [Agent skill documentation](https://docs.hasdata.com/agent-skill?utm_source=github&utm_medium=syndication&utm_campaign=agent-skills&utm_content=readme-link)
+
 ## Skills
 
 | Skill | What it does |
