@@ -11,12 +11,12 @@ For short-term rentals (Airbnb), hotels (Booking) and flights, see `travel.md`.
 ## zillow-listing
 
 ```bash
-hasdata zillow-listing --keyword "Austin, TX" --type forSale [filters] --raw | jq '.results[]'
+hasdata zillow-listing --keyword "Austin, TX" --type forSale [filters] --raw | jq '.properties[]'
 ```
 
 Required:
-- `--keyword "City, ST"` (default: `New York, NY`)
-- `--type forSale|forRent|sold` (default: `forSale`)
+- `--keyword "City, ST"` (required)
+- `--type forSale|forRent|sold` (required)
 
 Price / size (bracketed pairs, kept as floats):
 - `--price-min N --price-max N`
@@ -44,10 +44,9 @@ Booleans:
 - `--hide55plus-communities`
 
 Other:
-- `--listing-type byAgent|byOwner`
-- `--days-on-zillow 1|7|14|30|90|6m|12m|24m|36m`
+- `--days-on-zillow 6m|12m|24m|36m`
 - `--keywords "open floor plan"` — refinement keywords (matches in description)
-- `--move-in-date 2026-06-01`
+- `--move-in-date 2027-06-01`
 - `--page N` — pagination
 - `--sort verifiedSource|homesForYou|priceHighToLow|priceLowToHigh|paymentHighToLow|paymentLowToHigh|newest|bedrooms|bathrooms|squareFeet|lotSize`
 
@@ -60,7 +59,7 @@ hasdata zillow-listing \
   --price-min 400000 --price-max 900000 \
   --beds-min 3 --beds-max 5 --baths-min 2 \
   --home-types house --home-types townhome \
-  --sort priceLowToHigh --raw | jq '.results[] | {address, price, beds, baths}'
+  --sort priceLowToHigh --raw | jq '.properties[] | {address: .addressRaw, price, beds, baths}'
 
 # Pet-friendly rental
 hasdata zillow-listing \
@@ -86,16 +85,16 @@ Bracketed query params (`price[max]`, `homeTypes[]`, `yearBuilt[min]`) are handl
 hasdata zillow-property --url "https://www.zillow.com/homedetails/.../123_zpid/" --raw | jq .
 ```
 
-Or with `--zpid <ID>`. Returns full property details (photos, history, schools, taxes, walk-score, etc.).
+Returns full property details (photos, history, schools, taxes, walk-score, etc.). Pass the full Zillow URL (not a zpid).
 
 ## redfin-listing
 
 Similar shape to `zillow-listing` but Redfin's enums differ. Run `hasdata redfin-listing --help` for the exact list. Common pattern:
 
 ```bash
-hasdata redfin-listing --location "San Francisco, CA" --status forSale \
-  --min-price 800000 --max-price 1500000 \
-  --min-beds 2 --raw
+hasdata redfin-listing --keyword "San Francisco, CA" --type forSale \
+  --price-min 800000 --price-max 1500000 \
+  --beds-min 2 --raw | jq '.properties[]'
 ```
 
 ## redfin-property
@@ -109,18 +108,17 @@ hasdata redfin-property --url "https://www.redfin.com/CA/San-Francisco/.../home/
 ## Non-obvious use cases
 
 - **Investment screening** — combine `--type sold` + `--days-on-zillow 12m` + `--year-built-min` + `--lot-size-min` to surface flip / value-add candidates. Then `xargs` into `zillow-property` for ARV analysis.
-- **Tax-appeal comps** — `--type sold --keyword "ZIP CODE" --days-on-zillow 12m` filtered to your home's beds/baths/sqft band gives recent sales the assessor used; export to CSV with `jq -r '.results[] | [.address, .price, .beds, .baths, .squareFootage, .soldDate] | @csv'`.
+- **Tax-appeal comps** — `--type sold --keyword "ZIP CODE" --days-on-zillow 12m` filtered to your home's beds/baths/sqft band gives recent sales in the area; export priced listings to CSV with `jq -r '.properties[] | select(.price != null) | [.addressRaw, .price, .beds, .baths, .area] | @csv'`.
 - **Appraiser comp pull** — same trick, narrower square-footage and same year-built band.
-- **Motivated-seller signal** — `--type forSale --days-on-zillow 90` returns listings that have lingered. Often willing to negotiate.
-- **Pre-relocation neighborhood scan** — run the same `--type forRent` filter across 5–10 neighborhoods, dump rent distributions with `jq '.results[].price'`, eyeball cost differences before booking visits.
+- **Pre-relocation neighborhood scan** — run the same `--type forRent` filter across 5–10 neighborhoods, dump rent distributions with `jq '.properties[].price'`, eyeball cost differences before booking visits.
 - **STR-vs-LTR feasibility** — pair `airbnb-listing` (see `travel.md`) for nightly rates with `zillow-listing --type forSale` for purchase price in the same area; compute gross yield client-side.
 - **HOA filter** — `--hoa N` caps fee; useful for buyers who want max payment ceilings.
 - **School-driven house hunt** — `zillow-property` returns school ratings; filter `zillow-listing` results down by walking each property and keeping those with rating ≥ X.
-- **Open-houses this weekend** — Zillow tags open-house listings; check `.results[].openHouseTimes` for upcoming slots.
+- **Open-houses this weekend** — `redfin-property` returns `property.openHouseSchedule` for upcoming slots.
 - **3D-tour / virtual-tour-only filter** — `--tours 3d` → only listings with virtual tours. Useful for remote / international buyers.
 - **Pet-friendly rentals at scale** — `--pets allowsLargeDogs --pets allowsCats` for multi-pet households. Pairs well with `--keyword` for specific neighborhoods.
 - **Foreclosure and pre-foreclosure leads** — `--listing-publish-options foreclosures --listing-publish-options preForeclosures`.
-- **Non-traditional listing types** — `--listing-type byOwner` for FSBO; `--listing-type byAgent` for agent-listed (default mix).
+- **Non-traditional listing types** — `--listing-publish-options ownerPosted` for FSBO; `--listing-publish-options agentListed` for agent-listed.
 - **Move-in date constraint** — `--move-in-date YYYY-MM-DD` for rental searches with a hard timing requirement.
 - **Bulk address verification** — pipe a list of property URLs through `zillow-property` to confirm they resolve and pull the canonical address Zillow uses.
-- **Verify a Redfin/Zillow listing is real** — `redfin-property --url X --raw | jq .status` to confirm it hasn't been pulled.
+- **Verify a Redfin/Zillow listing is real** — `redfin-property --url X --raw | jq .property.status` to confirm it hasn't been pulled.

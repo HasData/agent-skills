@@ -27,11 +27,11 @@ def zillow_search(keyword, listing_type="forSale", **filters):
     )
     return r.json()
 
-zillow_search("Brooklyn, NY", price={"min": 800000, "max": 2000000})
+zillow_search("Brooklyn, NY", **{"price[min]": 800000, "price[max]": 2000000})
 zillow_search("33321", "sold", daysOnZillow="6m")  # recent comps
 ```
 
-`requests` + `axios` serialize nested dicts as `price[min]=…&price[max]=…` automatically. With raw `URLSearchParams`, build the bracketed keys yourself.
+With `requests`, pass literal bracketed keys, e.g. `params={"price[min]": 50, "price[max]": 250}`. With raw `URLSearchParams`, build the bracketed keys yourself.
 
 | Param | Notes |
 |---|---|
@@ -73,12 +73,12 @@ Same bracketed `price[min]`, `beds[min]`, etc. as Zillow. Zip codes work best fo
 
 ```python
 sold = zillow_search(zip_code, "sold", daysOnZillow="6m").get("properties", [])
-ppsf = [(l["price"] / l["livingArea"]) for l in sold if l.get("livingArea")]
+ppsf = [(l["price"] / l["area"]) for l in sold if l.get("area") and l.get("price")]
 ```
 
 ## Gotchas
 
-- **Bracketed query keys** — work with `requests`/`axios`, not raw `URLSearchParams`.
+- **Bracketed query keys** — with `requests`, pass literal bracketed keys, e.g. `params={"price[min]": 50, "price[max]": 250}` (not a nested dict).
 - **`type=sold` + `daysOnZillow` = comps recipe.** Without `daysOnZillow`, history is unbounded.
 - **Property endpoints take URLs**, not IDs.
 - **Agent emails are best-effort.**

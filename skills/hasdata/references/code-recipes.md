@@ -48,7 +48,7 @@ class HasData:
 
 hd = HasData()
 serp = hd.get("/scrape/google/serp", q="coffee", num=20)["organicResults"]
-md   = hd.post("/scrape/web", {"url": "https://example.com", "outputFormat": ["markdown"]})["markdown"]
+md   = hd.post("/scrape/web", {"url": "https://example.com", "outputFormat": ["markdown", "json"]})["markdown"]
 ```
 
 ## Python — retry + bounded concurrency
@@ -73,7 +73,7 @@ def with_retry(fn, attempts=5, base=1.0, cap=60.0):
 def scrape_many(urls, workers=5):
     out = {}
     with ThreadPoolExecutor(max_workers=workers) as ex:
-        futs = {ex.submit(lambda u=u: hd.post("/scrape/web", {"url": u, "outputFormat": ["markdown"]})): u
+        futs = {ex.submit(lambda u=u: hd.post("/scrape/web", {"url": u, "outputFormat": ["markdown", "json"]})): u
                 for u in urls}
         for f in as_completed(futs):
             try:

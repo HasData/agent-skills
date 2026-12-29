@@ -29,15 +29,15 @@ Common flags:
 - `--tbs cdr:1,cd_min:10/17/2018,cd_max:3/8/2021` — advanced search filters
 
 Useful response fields (via `jq`):
-- `.organic_results[] | {title, link, snippet}` — main results
-- `.ai_overview` — AI Overview block (when present)
-- `.answer_box`, `.knowledge_graph`, `.related_searches`, `.people_also_ask`
-- `.local_results`, `.shopping_results`, `.news_results`
+- `.organicResults[] | {title, link, snippet}` — main results
+- `.aiOverview` — AI Overview block (when present)
+- `.answerBox`, `.knowledgeGraph`, `.relatedSearches`, `.relatedQuestions`
+- `.localResults`, `.inlineShoppingResults`, `.immersiveProducts`, `.topStories`, `.newsResults`
 
 Example — top-10 organic for prompt grounding:
 ```bash
 hasdata google-serp --q "$Q" --num 10 --raw \
-  | jq -r '.organic_results[] | "- \(.title): \(.snippet)"'
+  | jq -r '.organicResults[] | "- \(.title): \(.snippet)"'
 ```
 
 ## google-serp-light (5 credits)
@@ -51,23 +51,23 @@ Returns Google's AI Mode answer for a query. Same `--q` / `--gl` / `--hl` semant
 ## google-news (10 credits)
 
 ```bash
-hasdata google-news --q "QUERY" [--gl us] [--hl en] --raw | jq '.news_results[]'
+hasdata google-news --q "QUERY" [--gl us] [--hl en] --raw | jq '.newsResults[]'
 ```
 
-Per-article fields: `title`, `link`, `source.name`, `date`, `snippet`, `thumbnail`.
+Per-article fields: `title`, `link`, `source.name`, `date`, `thumbnail`.
 
 ## google-shopping (10 credits)
 
 ```bash
-hasdata google-shopping --q "PRODUCT" [--gl us] --raw | jq '.shopping_results[]'
+hasdata google-shopping --q "PRODUCT" [--gl us] --raw | jq '.shoppingResults[]'
 ```
 
-Per-result: `title`, `link`, `price`, `extracted_price`, `source`, `rating`, `reviews`, `delivery`.
+Per-result: `title`, `productId`, `price`, `extractedPrice`, `source`, `rating`, `reviews`, `delivery`.
 
 ## bing-serp (10 credits)
 
 ```bash
-hasdata bing-serp --q "QUERY" [--cc us] [--setlang en] --raw | jq '.organic_results[]'
+hasdata bing-serp --q "QUERY" [--cc us] [--set-lang en] --raw | jq '.organicResults[]'
 ```
 
 Use when the user explicitly asks for Bing or wants a non-Google second opinion.
@@ -75,7 +75,7 @@ Use when the user explicitly asks for Bing or wants a non-Google second opinion.
 ## google-trends (5 credits)
 
 ```bash
-hasdata google-trends --q "TERM" [--geo US] [--cat 0] [--time "today 12-m"] --raw | jq .
+hasdata google-trends --q "TERM" [--geo US] [--cat 0] [--date "today 12-m"] --raw | jq .
 ```
 
 Multiple terms for comparison: `--q "term1,term2,term3"` (comma-separated, max 5).
@@ -83,14 +83,16 @@ Multiple terms for comparison: `--q "term1,term2,term3"` (comma-separated, max 5
 ## google-images (5 credits)
 
 ```bash
-hasdata google-images --q "QUERY" --raw | jq '.images_results[] | {title, original, source}'
+hasdata google-images --q "QUERY" --raw | jq '.imagesResults[] | {title, original, source}'
 ```
 
 ## google-events (5 credits)
 
 ```bash
-hasdata google-events --q "concerts in austin" [--gl us] --raw | jq '.events_results[]'
+hasdata google-events --page-token TOKEN --raw | jq .
 ```
+
+Takes `--page-token` from an `eventsResults` entry in a `google-serp` response.
 
 ## google-short-videos (10 credits) / google-immersive-product (5 credits)
 
@@ -106,7 +108,7 @@ Less common — run `--help` to see flags when needed.
 - **Compare same query across regions** — same `--q`, different `--gl us|gb|de|fr` to see how SERP differs by geo. Useful for international SEO and "what do users in country Y see".
 - **Time-bound search** — `--tbs qdr:d` (past day), `qdr:w` (week), `qdr:m` (month), `qdr:y` (year). Combine with `google-news` for fresh-only news. Or `--tbs cdr:1,cd_min:M/D/YYYY,cd_max:M/D/YYYY` for an explicit window.
 - **Site-restricted search** — `--q "site:example.com TOPIC"` to search within one domain (better than scraping the site's own search box).
-- **"What's been written about X recently?"** — `google-news --q "X" --gl us` then `jq` over `.news_results[] | select(.date | test("hours? ago|day ago"))`.
+- **"What's been written about X recently?"** — `google-news --q "X" --gl us` then `jq` over `.newsResults[] | select((.date? // "" | sub("[.][0-9]+Z$"; "Z") | fromdateiso8601?) >= (now - 86400))` for the past 24 hours.
 - **Discover competitors** — `google-serp --q "best alternatives to PRODUCT"` followed by extracting brand names from the top results' titles.
 - **Find documentation links** — `google-serp --q "LIBRARY official docs"` instead of guessing a URL pattern.
 - **Translate search intent** — `--hl de --gl de --q "the English query"` shows German-language ranking; useful for multi-locale SEO checks.

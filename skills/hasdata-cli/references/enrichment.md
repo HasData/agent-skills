@@ -6,7 +6,7 @@ Enriching a name, email, domain, or row of a CSV with public data. The highest-l
 
 `google-serp` is your primary enrichment tool. Reasons:
 
-- **Google has already extracted the structured fields you want.** `.knowledge_graph` carries HQ, founder, founded year, parent company, employees, industry. `.organic_results[]` titles and snippets carry person → role → employer mappings (LinkedIn titles are literally `Name — Role at Company`). `.local_results[]` carry phone/address/hours.
+- **Google has already extracted the structured fields you want.** `.knowledgeGraph` carries HQ, founder, founded year, parent company, employees, industry. `.organicResults[]` titles and snippets carry person → role → employer mappings (LinkedIn titles are literally `Name — Role at Company`). `.localResults.places[]` carry phone/address/hours.
 - **It bypasses anti-bot.** Many target sites (LinkedIn, Crunchbase, Glassdoor) gate or rate-limit direct access. Google's snippets reflect the same data without you needing to render their JS or get a 403.
 - **It's the catch-all reverse index.** Quoted queries (`--q '"jane@example.com"'`, `--q '"+1 555 123 4567"'`, `--q '"Acme Corp"'`) work as a universal lookup over the entire indexed web.
 
@@ -25,7 +25,7 @@ The patterns below show the full chain so you understand when to escalate. Most 
 
 ```bash
 hasdata google-serp --q '"Jane Doe" linkedin' --num 5 --raw \
-  | jq -c '.organic_results[] | select(.link | contains("linkedin.com/in/")) |
+  | jq -c '.organicResults[] | select(.link | contains("linkedin.com/in/")) |
            {title, snippet, link}'
 ```
 
@@ -48,7 +48,7 @@ If step 1 didn't carry what you need, ask Google more specifically:
 ```bash
 # Disambiguate by company
 hasdata google-serp --q '"Jane Doe" "Acme Corp"' --num 10 --raw \
-  | jq -c '.organic_results[] | {title, snippet, link}'
+  | jq -c '.organicResults[] | {title, snippet, link}'
 
 # Other social profiles
 hasdata google-serp --q '"Jane Doe" site:twitter.com OR site:x.com' --num 3 --raw
@@ -56,7 +56,7 @@ hasdata google-serp --q '"Jane Doe" site:github.com' --num 3 --raw
 
 # Past employers / bio paragraphs
 hasdata google-serp --q '"Jane Doe" bio OR background OR experience' --num 5 --raw \
-  | jq -r '.organic_results[].snippet'
+  | jq -r '.organicResults[].snippet'
 ```
 
 ### Step 3 — Web-scraping (only if SERP came up short)
@@ -66,7 +66,7 @@ When SERP snippets truncated the field you need, or the user explicitly wants th
 ```bash
 hasdata web-scraping --url "https://www.linkedin.com/in/janedoe" \
   --output-format markdown --no-screenshot --no-block-resources \
-  --raw | jq -r .markdown
+  --raw
 ```
 
 Or for structured fields, AI extraction:
@@ -96,17 +96,17 @@ Triangulate, don't promise. SERP first, scraping last.
 ```bash
 # 1. Has Google already indexed the email anywhere?
 hasdata google-serp --q '"jane.doe@acme.com"' --num 10 --raw \
-  | jq -c '.organic_results[] | {title, snippet, link}'
+  | jq -c '.organicResults[] | {title, snippet, link}'
 
 # 2. What email format does the company use? Look for any indexed @company.com address.
 hasdata google-serp --q 'site:acme.com "@acme.com"' --num 10 --raw \
-  | jq -r '.organic_results[].snippet' \
+  | jq -r '.organicResults[].snippet' \
   | grep -oE '[A-Za-z0-9._-]+@acme\.com' | sort -u
 
 # 3. Pattern-guess + SERP-verify
 for guess in "jane.doe" "jdoe" "jane" "j.doe" "janed"; do
   count=$(hasdata google-serp --q "\"$guess@acme.com\"" --num 1 --raw \
-            | jq -r '.organic_results | length')
+            | jq -r '.organicResults | length')
   [ "$count" -gt 0 ] && echo "$guess@acme.com  (appears in SERP)"
 done
 
@@ -121,37 +121,37 @@ Always tell the user when an email is a pattern-guess vs. confirmed via SERP/scr
 
 ## Company enrichment
 
-### Step 1 — SERP knowledge_graph
+### Step 1 — SERP knowledgeGraph
 
 ```bash
-hasdata google-serp --q "Acme Corp" --num 5 --raw | jq '.knowledge_graph // {}'
+hasdata google-serp --q "Acme Corp" --num 5 --raw | jq '.knowledgeGraph // {}'
 ```
 
-`.knowledge_graph` typically contains: founder, founded (year), headquarters, parent_organization, ceo, employees (range), revenue, stock_price, industry, products. **For the majority of company enrichment requests, this single call is the entire answer.**
+`.knowledgeGraph` typically contains: founders, founded, headquarters, ceo, customerService, profiles, entityType, kgmid. **For the majority of company enrichment requests, this single call is the entire answer.**
 
 ### Step 2 — Targeted SERP for specific fields
 
 ```bash
 # Headquarters
 hasdata google-serp --q '"Acme Corp" headquarters' --num 5 --raw \
-  | jq -r '.organic_results[].snippet'
+  | jq -r '.organicResults[].snippet'
 
 # Funding / acquisition signals
 hasdata google-serp --q '"Acme Corp" raises OR acquires OR acquired OR ipo OR funding' --num 10 --raw \
-  | jq -c '.organic_results[] | {title, snippet, link}'
+  | jq -c '.organicResults[] | {title, snippet, link}'
 
 # Recent news
 hasdata google-news --q "Acme Corp" --gl us --raw \
-  | jq -c '.news_results[] | {title, source: .source.name, date, link}'
+  | jq -c '.newsResults[] | {title, source: .source.name, date, link}'
 
 # LinkedIn company page
 hasdata google-serp --q '"Acme Corp" site:linkedin.com/company' --num 3 --raw \
-  | jq -c '.organic_results[] | {title, snippet, link}'
+  | jq -c '.organicResults[] | {title, snippet, link}'
 
 # Employee profiles in a specific function/region
 hasdata google-serp \
   --q 'site:linkedin.com/in "Acme Corp" engineer' --gl us --num 25 --raw \
-  | jq -r '.organic_results[] | "\(.title)\t\(.link)"'
+  | jq -r '.organicResults[] | "\(.title)\t\(.link)"'
 ```
 
 ### Step 3 — Web-scraping (only when SERP can't fill a specific field)
@@ -182,9 +182,9 @@ For a list of N rows, fan out one or two SERP calls per row. Keep web-scraping o
 # Input: people.csv with one column "name"
 while IFS=, read -r name; do
   result=$(hasdata google-serp --q "\"$name\" linkedin" --num 1 --raw)
-  linkedin=$(echo "$result" | jq -r '.organic_results[0].link // ""')
-  title=$(echo "$result"    | jq -r '.organic_results[0].title // ""')
-  snippet=$(echo "$result"  | jq -r '.organic_results[0].snippet // ""')
+  linkedin=$(echo "$result" | jq -r '.organicResults[0].link // ""')
+  title=$(echo "$result"    | jq -r '.organicResults[0].title // ""')
+  snippet=$(echo "$result"  | jq -r '.organicResults[0].snippet // ""')
   printf '%s\t%s\t%s\t%s\n' "$name" "$title" "$snippet" "$linkedin"
 done < people.csv > enriched.tsv
 ```
@@ -200,7 +200,7 @@ Always SERP-first with the literal value quoted.
 ```bash
 # Email → identity
 hasdata google-serp --q '"jane@example.com"' --num 10 --raw \
-  | jq -c '.organic_results[] | {title, snippet, link}'
+  | jq -c '.organicResults[] | {title, snippet, link}'
 
 # Phone → owner / business
 hasdata google-serp --q '"+1 555 123 4567"' --num 10 --raw
@@ -208,8 +208,8 @@ hasdata google-serp --q '"+1 555 123 4567"' --num 10 --raw
 
 # Domain → company
 hasdata google-serp --q "site:example.com" --num 5 --raw \
-  | jq '.organic_results[0].title'
-hasdata google-serp --q "Acme Corp" --num 5 --raw | jq '.knowledge_graph // {}'
+  | jq '.organicResults[0].title'
+hasdata google-serp --q "Acme Corp" --num 5 --raw | jq '.knowledgeGraph // {}'
 ```
 
 Only scrape the domain (`web-scraping --url "https://example.com"`) when you specifically need the homepage's body text.
@@ -220,7 +220,7 @@ Only scrape the domain (`web-scraping --url "https://example.com"`) when you spe
 
 - **Always quote names and other multi-token strings** — `"Jane Doe"` matches the exact person; `Jane Doe` matches noise.
 - **Use `site:` aggressively** — `site:linkedin.com/in/`, `site:linkedin.com/company/`, `site:github.com`, `site:crunchbase.com`. Google's `site:` is the cheapest way to scope an enrichment search.
-- **Read the `.knowledge_graph`** before doing anything else for a company. If it's populated, you're often done.
+- **Read the `.knowledgeGraph`** before doing anything else for a company. If it's populated, you're often done.
 - **AI-extract over CSS selectors** when you do need to scrape — LinkedIn / Crunchbase / About-page markup changes constantly; AI extraction with field names + descriptions survives layout churn.
 - **Cross-source verify** — never enrich from a single source. If LinkedIn's title says "Acme Corp" and a `--q '"Jane Doe" "Acme Corp"'` SERP corroborates with multiple results, confidence is high.
 - **Mark guesses** — pattern-guessed emails, inferred locations, single-source roles should be flagged to the user as unverified.
